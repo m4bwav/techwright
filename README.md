@@ -15,6 +15,8 @@ Not for account or device security (shieldwright), appliances (fixwright) or AI 
 
 ## Install
 
+New to this? Start with [Getting started](https://github.com/m4bwav/techwright/wiki/Getting-Started): it walks through installing Python and the plugin, step by step per OS.
+
 In Claude Code:
 
 ```
@@ -22,7 +24,7 @@ In Claude Code:
 /plugin install techwright@techwright
 ```
 
-Needs Python 3.9+ (standard library only). The checks run on Windows; on other systems the skill walks the same steps by hand.
+Needs [Python 3.9+](https://github.com/m4bwav/techwright/wiki/Install-Python) (standard library only). The checks run on Windows; on other systems the skill walks the same steps by hand.
 
 ## Use
 

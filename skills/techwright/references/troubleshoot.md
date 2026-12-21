@@ -1,4 +1,5 @@
 # Troubleshooting: symptom to cause
+<!-- harvestwright: ishandutta2007-speedupmac https://github.com/ishandutta2007/speedupmac tier - 2026-12-21 (Slow Mac; speed-up scripts) -->
 
 Order every check from cheapest and safest to most invasive. Ask what changed recently (update, new app, new device, a drop, a spill) before anything else.
 
@@ -12,6 +13,8 @@ Order every check from cheapest and safest to most invasive. Ask what changed re
 
 ## Symptom trees
 - **Slow PC**: disk near full (`disk` <10% free) -> clear space; a hog in Task Manager -> close or remove it; many startup apps -> disable in Task Manager > Startup; HDD as system drive -> an SSD is the biggest upgrade; high temperature -> clean vents.
+- **Slow Mac**: Activity Monitor for the top CPU process and the Memory pressure graph (red means too little RAM for the work); free space under System Settings > General > Storage; Login Items under System Settings > General; a restart in Safe Mode tells a startup item from a system fault. The same causes as on a PC.
+- **A "speed up" or "cleaner" script found online**: never run it whole, and never with `sudo` unread. Read it line by line with the owner and keep only lines that fit a cause found above. Turn down lines that turn off the screen lock or turn on automatic login, delete backup snapshots (`tmutil deletelocalsnapshots`, `vssadmin delete shadows`), reset firmware settings (`nvram -c`), turn off search indexing (`mdutil -i off`), delete every cache or log folder, force-kill apps by a name match (`kill -9 $(ps aux | grep ...)`, which also hits any process whose line holds the word and loses unsaved work), or download and run more code (`curl ... | sh`, `sh -c "$(curl ...)"`). They trade security, restore points or data for no lasting speed, and caches refill. Tweak lists copied from old guides often fail on a current system. For a folder of scripts, shieldwright's `sw.py skills <folder>` flags the download-and-run lines.
 - **Random restarts or shutdowns**: Kernel-Power 41 in `health` -> power or heat; WHEA errors -> hardware (RAM, CPU, overclock); disk 7/153 -> drive. Laptops: battery report.
 - **Blue screen**: note the stop code; same code repeating after a driver update -> roll back that driver; WHEA 18 repeating -> take it in.
 - **Won't turn on**: other outlet and charger; hold power 30 s with battery/charger out where possible; lights but no picture -> try an external display.

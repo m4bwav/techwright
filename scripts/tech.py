@@ -78,8 +78,14 @@ def parse_ping(text):
     """ping output (Windows or POSIX) -> {'loss_pct', 'avg_ms'}."""
     loss = re.search(r"\((\d+)% loss\)|(\d+(?:\.\d+)?)% packet loss", text)
     avg = re.search(r"Average = (\d+)ms|= [\d.]+/([\d.]+)/", text)
+    pct = float(next(g for g in loss.groups() if g)) if loss else 100.0
+    # Windows counts "Destination host unreachable" and "TTL expired" as received: 0% loss with nothing reached.
+    sent = re.search(r"Sent = (\d+)", text)
+    bad = len(re.findall(r"^Reply from .*(?:unreachable|expired in transit)", text, re.M | re.I))
+    if bad and sent and int(sent.group(1)):
+        pct = min(100.0, pct + 100.0 * bad / int(sent.group(1)))
     return {
-        "loss_pct": float(next(g for g in loss.groups() if g)) if loss else 100.0,
+        "loss_pct": pct,
         "avg_ms": float(next(g for g in avg.groups() if g)) if avg else None,
     }
 
@@ -95,10 +101,12 @@ def net_verdict(wifi, gateway, gw_ping, inet_ping, dns_ok):
     if not gateway:
         return "no-link", ["No adapter has a default gateway: check the cable or Wi-Fi connection, "
                            "then restart the router."] + advice
-    if gw_ping["loss_pct"] >= 50:
+    if gw_ping["loss_pct"] >= 50 and inet_ping["loss_pct"] < 50:
+        advice.append("The router ignores ping but passes traffic: that is a router setting, not a fault.")
+    elif gw_ping["loss_pct"] >= 50:
         return "local-network", ["The router does not answer: power-cycle router (30 s off), "
                                  "check the cable or Wi-Fi association."] + advice
-    if gw_ping["loss_pct"] > 0 or (gw_ping["avg_ms"] or 0) > 30:
+    elif gw_ping["loss_pct"] > 0 or (gw_ping["avg_ms"] or 0) > 30:
         advice.append("Loss or lag to your own router points at Wi-Fi interference or a bad cable, not the ISP.")
     if inet_ping["loss_pct"] >= 50:
         return "isp", ["Router answers but the internet does not: check the modem/ISP box lights "
@@ -169,6 +177,7 @@ def cmd_net(args):
     if not IS_WIN:
         return {"error": "net: only Windows is supported so far"}
     _, wl = run(["netsh", "wlan", "show", "interfaces"])
+    wifi_blocked = bool(re.search(r"location (?:permission|services)|access is denied", wl, re.I))
     wifi = next((w for w in parse_wlan_interfaces(wl) if w.get("state") == "connected"), None)
     _, ipc = run(["ipconfig"])
     gws = parse_ipconfig_gateways(ipc)
@@ -181,6 +190,9 @@ def cmd_net(args):
     except OSError:
         dns_ok = False
     verdict, advice = net_verdict(wifi, gateway, gw_ping, inet_ping, dns_ok)
+    if wifi_blocked and not wifi:
+        advice.append("Windows hides Wi-Fi details from netsh without location access (Windows 11 24H2 and later): "
+                      "Settings > Privacy & security > Location, turn on location and desktop app access, then rerun.")
     w = None
     if wifi:
         w = {k: wifi.get(k) for k in ("ssid", "radio type", "band", "channel", "signal_pct",
@@ -209,13 +221,54 @@ def cmd_disk(args):
     return out
 
 
+FH_NOT_CONFIGURED = 0x80040301  # LoadConfiguration on a PC where File History was never set up
+
+
+def file_history_on():
+    """File History state from its own COM API (fhcfg.h, IFhConfigMgr): True, False, or None when unreadable.
+
+    Reads only: LoadConfiguration (slot 3) and GetBackupStatus (slot 10)."""
+    if not IS_WIN:
+        return None
+    import ctypes
+    import uuid
+
+    def guid(s):
+        return (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(s).bytes_le)
+    try:
+        ole = ctypes.OleDLL("ole32")
+        ole.CoInitialize(None)
+        p = ctypes.c_void_p()
+        ole.CoCreateInstance(ctypes.byref(guid("ED43BB3C-09E9-498A-9DF6-2177244C6DB4")), None, 1,
+                             ctypes.byref(guid("6A5FEA5B-BF8F-4EE5-B8C3-44D8A0D7331C")), ctypes.byref(p))
+        vt = ctypes.cast(ctypes.cast(p, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        simple = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)
+        status = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int))
+        try:
+            hr, st = simple(vt[3])(p) & 0xFFFFFFFF, ctypes.c_int(-1)
+            if hr == 0:
+                hr = status(vt[10])(p, ctypes.byref(st)) & 0xFFFFFFFF
+        finally:
+            simple(vt[2])(p)  # Release
+        return fh_state(hr, st.value)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def fh_state(hr, status):
+    """HRESULT and FH_BACKUP_STATUS -> True, False or None. 2 enabled, 3 rehydrating; 0 off, 1 off by policy."""
+    if hr == FH_NOT_CONFIGURED:
+        return False
+    if hr != 0:
+        return None
+    return {0: False, 1: False, 2: True, 3: True}.get(status)
+
+
 BACKUP_PS = (
-    "$fh=$null; try { $fh=(Get-CimInstance -Namespace root/Microsoft/Windows/FileHistory "
-    "-ClassName MSFT_FhConfigInfo -ErrorAction Stop | Select-Object -First 1 | ConvertTo-Json -Compress) } catch {}; "
     "$od=[bool]$env:OneDrive -and (Test-Path $env:OneDrive); "
     "$wb=$null; $o=& wbadmin get versions 2>&1 | Out-String; if ($o -match 'denied|elevat') { $wb='ADMIN' } "
     r"elseif ($o -match 'Backup time: ([^\r\n]+)') { $wb=$matches[1] }; "
-    "@{filehistory=$fh; onedrive=$od; onedrive_path=$env:OneDrive; wbadmin=$wb} | ConvertTo-Json -Compress"
+    "@{onedrive=$od; onedrive_path=$env:OneDrive; wbadmin=$wb} | ConvertTo-Json -Compress"
 )
 
 
@@ -227,6 +280,8 @@ def backup_table(state, extra_targets=()):
     findings, admin = [], []
     if state.get("filehistory"):
         copies.append({"copy": "File History", "media": "external/network drive", "offsite": False})
+    elif "filehistory" in state and state["filehistory"] is None:
+        findings.append("File History state could not be read: look in Control Panel > File History.")
     if state.get("onedrive"):
         copies.append({"copy": "OneDrive (synced folders)", "media": "cloud", "offsite": True})
         findings.append("OneDrive sync is not a true backup: deletions and ransomware sync too. "
@@ -286,6 +341,7 @@ def cmd_backup(args):
             state = json.loads(txt[txt.index("{"):])
         except ValueError:
             state = {}
+        state["filehistory"] = file_history_on()
     table, findings, admin = backup_table(state, args.target or [])
     out = {**table, "findings": findings, "admin_needed": admin}
     if args.restore_test:
@@ -304,23 +360,41 @@ HEALTH_PS = (
     "$ev=@(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-7)} "
     "-MaxEvents 300 -ErrorAction SilentlyContinue | Group-Object ProviderName,Id | Sort-Object Count -Desc | "
     "Select-Object -First 10 @{n='key';e={$_.Name}},Count); "
+    # disk 51/153 and corrected WHEA errors are logged as warnings, so the query above never sees them
+    "$w=@(foreach($q in @{p='disk';i=51,153},@{p='Microsoft-Windows-WHEA-Logger';i=17,19,47}) { "
+    "Get-WinEvent -FilterHashtable @{LogName='System';ProviderName=$q.p;Id=$q.i;Level=3;"
+    "StartTime=(Get-Date).AddDays(-7)} -MaxEvents 300 -ErrorAction SilentlyContinue } ) | "
+    "Group-Object ProviderName,Id | Select-Object @{n='key';e={$_.Name}},Count; $ev=@($ev)+@($w | Where-Object { $_ }); "
+    # Windows Update event 20 also covers Store apps; their product ID starts with 9 (9MV0B5HZVK9Z-...)
+    "$sa=@(Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-WindowsUpdateClient';Id=20;"
+    "StartTime=(Get-Date).AddDays(-7)} -MaxEvents 300 -ErrorAction SilentlyContinue | "
+    "Where-Object { $_.Message -match ': 9[A-Z0-9]{11}-' }).Count; "
     "$mp=$null; try { $mp=Get-MpComputerStatus -ErrorAction Stop | Select-Object AntivirusEnabled,"
     "RealTimeProtectionEnabled,AntivirusSignatureAge } catch {}; "
     "$bat=@(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue).Count; "
     "$up=$null; try { $up=(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o') } catch {}; "
-    "@{events=$ev; defender=$mp; batteries=$bat; last_boot=$up} | ConvertTo-Json -Depth 4 -Compress"
+    "@{events=$ev; store_app_failures=$sa; defender=$mp; batteries=$bat; last_boot=$up} | ConvertTo-Json -Depth 4 -Compress"
 )
 
 KNOWN_EVENTS = {
     "Microsoft-Windows-Kernel-Power, 41": "unexpected shutdowns (power loss, PSU, overheating or a crash).",
     "disk, 7": "STOP: bad blocks on a disk. Back up now, then run tech.py disk.",
-    "disk, 153": "disk I/O retries: check the cable or port, then tech.py disk.",
+    "disk, 51": "a disk failed a paging request once or more: check the cable or port (common when a USB drive is "
+    "unplugged), then tech.py disk.",
+    "disk, 153": "disk I/O timed out and was retried: an overloaded or slow drive, cable or port; then tech.py disk.",
     "Microsoft-Windows-WHEA-Logger, 1": "hardware error (WHEA): check temperatures, RAM and overclocks.",
     "Microsoft-Windows-WHEA-Logger, 18": "fatal hardware error (WHEA): take it in if it repeats.",
+    "Microsoft-Windows-WHEA-Logger, 17": "corrected hardware error (WHEA), often a PCIe device or slot: one-offs are "
+    "harmless, a steady stream means reseat or update the device's driver and firmware.",
+    "Microsoft-Windows-WHEA-Logger, 19": "corrected CPU error (WHEA): remove any overclock or undervolt, check temperatures.",
+    "Microsoft-Windows-WHEA-Logger, 47": "corrected memory error (WHEA): turn off XMP/EXPO and test the RAM.",
     "Microsoft-Windows-WindowsUpdateClient, 20": "Windows Update installs failing: Settings > Windows Update > "
     "Update history shows the KB; run the Windows Update troubleshooter.",
     "Ntfs, 55": "file system corruption: back up, then chkdsk (ask first; needs a reboot).",
 }
+
+
+WU_FAILED = "Microsoft-Windows-WindowsUpdateClient, 20"
 
 
 def health_findings(data):
@@ -329,9 +403,15 @@ def health_findings(data):
     if isinstance(ev, dict):
         ev = [ev]
     for e in ev:
-        note = KNOWN_EVENTS.get(e.get("key"))
-        if note:
-            findings.append(f"{e.get('key')} x{e.get('Count')}: {note}")
+        note, n = KNOWN_EVENTS.get(e.get("key")), e.get("Count")
+        if e.get("key") == WU_FAILED:
+            store = min(data.get("store_app_failures") or 0, n or 0)
+            if store:
+                findings.append(f"{store} Store app update(s) failed, not Windows itself: usually the app was open. "
+                                "Close it and update from the Microsoft Store.")
+            n = (n or 0) - store
+        if note and n:
+            findings.append(f"{e.get('key')} x{n}: {note}")
     mp = data.get("defender")
     if isinstance(mp, dict):
         if not mp.get("RealTimeProtectionEnabled"):

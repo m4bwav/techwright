@@ -44,6 +44,13 @@ Approximate round trip times in milli-seconds:
     Minimum = 9ms, Maximum = 12ms, Average = 10ms"""
 PING_DEAD = """Ping statistics for 1.1.1.1:
     Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),"""
+PING_UNREACHABLE = """Reply from 192.168.1.42: Destination host unreachable.
+Reply from 192.168.1.42: Destination host unreachable.
+Reply from 192.168.1.42: Destination host unreachable.
+Request timed out.
+
+Ping statistics for 1.1.1.1:
+    Packets: Sent = 4, Received = 3, Lost = 1 (25% loss),"""
 PING_POSIX = "4 packets transmitted, 4 received, 0% packet loss, time 3004ms\nrtt min/avg/max/mdev = 9.1/10.5/12.0/1.0 ms"
 
 OK = {"loss_pct": 0.0, "avg_ms": 5.0}
@@ -64,6 +71,8 @@ class Parsers(unittest.TestCase):
     def test_ping(self):
         self.assertEqual(tech.parse_ping(PING_OK), {"loss_pct": 0.0, "avg_ms": 10.0})
         self.assertEqual(tech.parse_ping(PING_DEAD)["loss_pct"], 100.0)
+        # Windows counts "unreachable" as received; nothing got through
+        self.assertEqual(tech.parse_ping(PING_UNREACHABLE), {"loss_pct": 100.0, "avg_ms": None})
         self.assertEqual(tech.parse_ping(PING_POSIX), {"loss_pct": 0.0, "avg_ms": 10.5})
 
 
@@ -74,6 +83,25 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(tech.net_verdict(None, "g", OK, DEAD, False)[0], "isp")
         self.assertEqual(tech.net_verdict(None, "g", OK, OK, False)[0], "dns")
         self.assertEqual(tech.net_verdict(None, "g", OK, OK, True), ("ok", []))
+
+    def test_router_that_ignores_ping(self):
+        v, adv = tech.net_verdict(None, "g", DEAD, OK, True)
+        self.assertEqual(v, "ok")
+        self.assertIn("ignores ping", adv[0])
+
+    def test_wifi_details_held_back(self):
+        import types
+        text = "Network shell commands need location permission to access WLAN information."
+        saved = (tech.IS_WIN, tech.run, tech.socket)
+        tech.IS_WIN = True
+        tech.run = lambda cmd, timeout=20: (0, text if cmd[0] == "netsh" else IPCONFIG if cmd[0] == "ipconfig" else PING_OK)
+        tech.socket = types.SimpleNamespace(getaddrinfo=lambda *a: [])
+        try:
+            r = tech.cmd_net(None)
+        finally:
+            tech.IS_WIN, tech.run, tech.socket = saved
+        self.assertEqual(r["verdict"], "ok")
+        self.assertTrue(any("location" in a for a in r["advice"]))
 
     def test_weak_signal_advice(self):
         wifi = tech.parse_wlan_interfaces(WLAN)[0]
@@ -108,9 +136,17 @@ class Backup(unittest.TestCase):
         self.assertTrue(any("off-site" in x for x in f))
 
     def test_full_321(self):
-        t, f, a = tech.backup_table({"filehistory": "{}", "onedrive": True, "wbadmin": "ADMIN"})
+        t, f, a = tech.backup_table({"filehistory": True, "onedrive": True, "wbadmin": "ADMIN"})
         self.assertEqual(t["verdict"], "3-2-1 met")
         self.assertTrue(a)
+
+    def test_file_history_states(self):
+        self.assertIs(tech.fh_state(tech.FH_NOT_CONFIGURED, -1), False)
+        self.assertIsNone(tech.fh_state(0x80040300, -1))  # corrupt configuration
+        self.assertEqual([tech.fh_state(0, s) for s in (0, 1, 2, 3, 9)], [False, False, True, True, None])
+        self.assertIn(tech.file_history_on(), (True, False, None))  # the live call never raises
+        _, f, _ = tech.backup_table({"filehistory": None})
+        self.assertTrue(any("could not be read" in x for x in f))
 
     def test_restore_pass_and_differs(self):
         import tempfile
@@ -128,15 +164,15 @@ class Backup(unittest.TestCase):
         import contextlib
         import io
         import tempfile
-        saved = (tech.IS_WIN, tech.run)
-        tech.IS_WIN = True
-        tech.run = lambda cmd, timeout=20: (0, '{"filehistory": "{}", "onedrive": true, "wbadmin": "x"}')
+        saved = (tech.IS_WIN, tech.run, tech.file_history_on)
+        tech.IS_WIN, tech.file_history_on = True, lambda: True
+        tech.run = lambda cmd, timeout=20: (0, '{"onedrive": true, "wbadmin": "x"}')
         try:
             with contextlib.redirect_stdout(io.StringIO()) as buf:
                 code = tech.main(["backup", "--json", "--restore-test",
                                   os.path.join(tempfile.mkdtemp(), "missing.txt")])
         finally:
-            tech.IS_WIN, tech.run = saved
+            tech.IS_WIN, tech.run, tech.file_history_on = saved
         self.assertEqual(code, 2)
         self.assertIn('"verdict": "restore failed"', buf.getvalue())
         self.assertIn("STOP: restore test failed", buf.getvalue())
@@ -148,6 +184,22 @@ class Health(unittest.TestCase):
                                   "defender": {"RealTimeProtectionEnabled": False, "AntivirusSignatureAge": 12}})
         self.assertEqual(len(f), 3)
         self.assertIn("STOP", f[0])
+
+    def test_store_app_failures_are_not_windows_update(self):
+        ev = [{"key": tech.WU_FAILED, "Count": 10}]
+        f = tech.health_findings({"events": ev, "store_app_failures": 10})
+        self.assertEqual(len(f), 1)
+        self.assertIn("Store app", f[0])
+        f = tech.health_findings({"events": ev, "store_app_failures": 7})
+        self.assertIn("x3: Windows Update installs failing", f[1])
+        self.assertEqual(len(tech.health_findings({"events": ev})), 1)
+
+    def test_warning_level_disk_and_whea_events_are_read(self):
+        for ident in ("51,153", "17,19,47", "Level=3"):
+            self.assertIn(ident, tech.HEALTH_PS)
+        for key in ("disk, 51", "disk, 153", "Microsoft-Windows-WHEA-Logger, 17",
+                    "Microsoft-Windows-WHEA-Logger, 19", "Microsoft-Windows-WHEA-Logger, 47"):
+            self.assertEqual(len(tech.health_findings({"events": [{"key": key, "Count": 1}]})), 1, key)
 
 
 if __name__ == "__main__":

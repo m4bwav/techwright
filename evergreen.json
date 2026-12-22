@@ -13,15 +13,31 @@
   "source": null,
   "topic": "Home tech support: Windows network, disk, backup and health checks, router hardening, 3-2-1 backups with restore tests, buying advice, homelab",
   "tier": "moderate",
-  "interval_days": 30,
-  "last_checked": "2026-11-21",
-  "next_due": "2026-12-21",
+  "interval_days": 15.0,
+  "last_checked": "2026-12-21",
+  "next_due": "2027-01-07",
   "verify_at_use": false,
   "volatile_claims": [
-    "Windows critical event IDs",
-    "netsh/Get-PhysicalDisk output fields",
-    "CISA router checklist",
-    "buying picks and prices"
+    {
+      "claim": "Windows critical event IDs and their levels",
+      "checked": "2026-12-21",
+      "recheck_days": 60
+    },
+    {
+      "claim": "netsh, ping and Get-PhysicalDisk output fields",
+      "checked": "2026-12-21",
+      "recheck_days": 60
+    },
+    {
+      "claim": "Home router guidance (FBI, CISA) and FCC router rule",
+      "checked": "2026-12-21",
+      "recheck_days": 60
+    },
+    {
+      "claim": "buying market notes",
+      "checked": "2026-12-21",
+      "recheck_days": 30
+    }
   ],
   "contradiction": null,
   "events": [],
@@ -37,12 +53,18 @@
       "m": null,
       "interval_after": 30,
       "note": "created"
+    },
+    {
+      "date": "2026-12-21",
+      "m": 0.6,
+      "interval_after": 15.0,
+      "note": "Four live tech.py probes were wrong (unreachable pings, File History, warning-level events, Store updates) and are fixed; market notes; cost: searches 9 · fetches 40 · tool calls 13"
     }
   ],
   "counts": {
     "learnings": 2,
     "changes": 1,
-    "research": 1,
+    "research": 2,
     "tests": 1
   },
   "consolidate_every": 25,

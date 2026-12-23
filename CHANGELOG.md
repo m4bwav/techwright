@@ -13,6 +13,7 @@ Related: [SKILL.md](skills/techwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LE
 - Fix: `health` reported failed Store app updates as Windows Update failing. They are counted apart. Why: on the test PC all 10 event 20 entries were Store apps that were open.
 - `net` explains missing Wi-Fi details when Windows holds them back for lack of location access.
 - References: market notes for buying (memory prices, Windows 10 updates to October 2027, the FCC router rule), the FBI notice on hijacked routers with a DNS check, cloud folders skipped by Backblaze, moved links.
+- troubleshoot: slow Mac checks and how to read a speed-up script found online. A tree for a slow Mac (Activity Monitor, storage, login items, Safe Mode) and a rule for speed-up or cleaner scripts found online: read them line by line, and turn down lines that weaken security, delete restore points, reset firmware settings, turn off indexing, wipe caches and logs, force-kill by name or download and run code. Because: 16 of 61 steps in one such script (https://github.com/ishandutta2007/speedupmac) are of that kind, and techwright had neither.
 
 ## 0.1.1 (2026-11-21)
 - Fix: `backup --restore-test` that could not restore the file still printed `3-2-1 met` and exited 0. A failed restore now sets the verdict to `restore failed`, adds a `STOP` finding first and exits 2.

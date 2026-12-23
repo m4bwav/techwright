@@ -2,6 +2,9 @@
 
 Related: [SKILL.md](skills/techwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.1.3 (2026-12-22)
+- `--help` explains its four commands. A test fails when a command has no such line. Reason: `--help` is what an agent reads first, and it printed bare names there, so what a command does had to be guessed or read from the source.
+
 ## 0.1.2 (2026-12-21)
 - Fix: `backup` never saw File History. It asked a WMI namespace that the Windows 11 test PC does not have, so a PC with File History on was told it had one copy fewer. It now asks File History's own API (read only) and says so when the state cannot be read. Checked live only on a PC without File History; the "on" case is covered by a unit test.
 - Fix: `net` read "Destination host unreachable" as 0% loss, because Windows counts it as a reply, and could call a dead link ok. Those replies now count as lost.

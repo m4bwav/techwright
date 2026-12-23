@@ -457,7 +457,11 @@ def emit(res, as_json):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="tech.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    subs = {n: sub.add_parser(n) for n in ("net", "disk", "backup", "health")}
+    about = {"net": "Wi-Fi link, gateway, internet and DNS, one after another, and where it breaks",
+             "disk": "physical disk health, reliability counters and free space",
+             "backup": "the 3-2-1 table of your copies; a restore test into a temporary folder",
+             "health": "critical events of seven days, Defender, and what to look at next"}
+    subs = {n: sub.add_parser(n, help=text) for n, text in about.items()}
     for s in subs.values():
         s.add_argument("--json", action="store_true")
     b = subs["backup"]

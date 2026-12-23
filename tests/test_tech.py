@@ -57,6 +57,21 @@ OK = {"loss_pct": 0.0, "avg_ms": 5.0}
 DEAD = {"loss_pct": 100.0, "avg_ms": None}
 
 
+class EveryCommandHasAHelpLine(unittest.TestCase):
+    def test_help_explains_each_command(self):
+        import re
+        import subprocess
+        for group in ([], None):
+            if group is None:
+                continue
+            r = subprocess.run([sys.executable, "-X", "utf8", tech.__file__, *group, "--help"], capture_output=True, text=True, encoding="utf-8")
+            part = r.stdout.split("positional arguments:", 1)[1]
+            names = re.sub(r"\s", "", re.search(r"\{([^}]*)\}", part).group(1)).split(",")
+            self.assertGreater(len(names), 2)
+            for name in names:
+                self.assertRegex(part, r"(?m)^    %s(?: \([^)]*\))?(?:  +\S| *\n {10,}\S)" % re.escape(name), name)
+
+
 class Parsers(unittest.TestCase):
     def test_wlan(self):
         w = tech.parse_wlan_interfaces(WLAN)[0]

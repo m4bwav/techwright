@@ -1,5 +1,7 @@
 # Research
 
+Related: [SKILL.md](skills/techwright/SKILL.md).
+
 Refresh log for the evergreen unit. First pass: [ai-docs/research/2026-11-21-research-pass.md](ai-docs/research/2026-11-21-research-pass.md). Related: [CHANGELOG.md](CHANGELOG.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
 ## Current understanding (2026-12-21)

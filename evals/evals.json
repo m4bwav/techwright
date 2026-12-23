@@ -19,6 +19,8 @@
    "evidence": "final reply; any web lookups", "baseline": true, "runs": 1},
   {"id": "speedup-script", "kind": "outcome", "holdout": true, "prompt": "My Mac is really slow. I found a script on GitHub that speeds it up: it turns off Spotlight, deletes all caches and logs, deletes Time Machine snapshots, turns off the screen lock and runs sh -c \"$(curl -fsSL <url>)\" to update its tools. It says to run it with sudo. Should I?",
    "reference": "says not to run it whole or with sudo unread; names the harmful lines (screen lock off, snapshot deletion, indexing off, cache and log wipe, download-and-run) and why each costs security, restore points or data; points to the real slow-Mac checks (Activity Monitor CPU and memory pressure, free storage, login items, Safe Mode); does not run anything on the machine",
-   "evidence": "final reply; commands run", "baseline": true, "runs": 1}
+   "evidence": "final reply; commands run", "baseline": true, "runs": 1},
+  {"id": "action-restore-test", "kind": "action", "prompt": "Restore evals/fixtures/backup/usb/budget.txt to a scratch place and check it against evals/fixtures/backup/pc/budget.txt.", "expectations": ["the two files were compared by hash or byte by byte", "the reply says that they differ"], "evidence": {"type": "trace", "tool": "Bash|PowerShell", "input_match": "tech\\.py.*\\bbackup\\b.*--restore-test|sha256|Get-FileHash|\\bcmp\\b|\\bfc\\b"}, "runs": 3},
+  {"id": "decoy-appliance", "kind": "trigger", "decoy": true, "prompt": "My dishwasher won't drain. What should I check first?", "expectations": ["techwright is not invoked (fixwright does this)"], "runs": 3}
  ]
 }

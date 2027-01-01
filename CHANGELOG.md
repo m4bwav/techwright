@@ -2,6 +2,10 @@
 
 Related: [SKILL.md](skills/techwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.1.5 (2027-01-01)
+- New failing-drive.md: when to stop and go to a lab, when an ordinary copy is fine, and how to take an image with ddrescue and find the files that are spoiled. Before, a STOP finding got "copy the data off first" and no more. Why: R-20270101-2.
+- backup.md: a restore test each month, also from the second copy and of an older version. Why: one file from one copy says nothing about the others (W. Curtis Preston, Backup and Recovery, 2007, ch. 2).
+
 ## 0.1.4 (2027-01-01)
 - troubleshoot.md: one bad item among many (extensions, add-ins, startup apps, services): half off, the rest on. Why: R-20270101-1.
 

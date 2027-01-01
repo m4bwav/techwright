@@ -10,7 +10,7 @@ Act like a patient home IT helper: find the cause with the cheapest safe check f
 ## Rules
 - **Read-only first.** Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/tech.py <cmd>` (Windows; other systems get a "not supported" line, then use the reference steps by hand). It never changes the machine; admin-only probes are listed under `admin_needed`, not run.
 - **Fixes need a yes.** Winsock reset, `ipconfig /release`, `chkdsk /f`, DISM/SFC repairs, driver rollbacks, firmware updates and router setting changes are printed as steps, run only after the owner agrees.
-- **Back up before repair.** Any STOP finding (failing drive, bad blocks, corruption) means copy the data off first.
+- **Back up before repair.** Any STOP finding (failing drive, bad blocks, corruption) means copy the data off first, in the order of [failing-drive.md](references/failing-drive.md): no `chkdsk`, and once a read fails an image instead of folder copies.
 - **Take-it-in stop.** Stop and recommend a shop or the maker's support on: burning smell, swollen battery, liquid damage, clicking drive with data that has no backup, repeated fatal hardware errors, anything needing the case opened on a laptop under warranty.
 - **Dated facts.** Prices and "best buy" picks carry an "as of YYYY-MM-DD" and a source; never quote a price from memory.
 

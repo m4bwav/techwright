@@ -20,7 +20,7 @@ Order every check from cheapest and safest to most invasive. Ask what changed re
 - **Blue screen**: note the stop code; same code repeating after a driver update -> roll back that driver; WHEA 18 repeating -> take it in.
 - **Won't turn on**: other outlet and charger; hold power 30 s with battery/charger out where possible; lights but no picture -> try an external display.
 - **No internet**: go to network.md and run `net`.
-- **Drive clicking or STOP from `disk`**: stop using it, copy the most important files first, then replace.
+- **Drive clicking, read errors or STOP from `disk`**: stop using it and follow [failing-drive.md](failing-drive.md); clicking with no backup goes to a lab.
 - **Updates failing** (WindowsUpdateClient 20): `health` separates Store apps (close the app, update it in the Store) from Windows itself. For Windows: Update history for the KB, Windows Update troubleshooter, free space, then retry.
 
 ## Take it in

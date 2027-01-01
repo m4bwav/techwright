@@ -2,6 +2,9 @@
 
 Related: [SKILL.md](skills/techwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.1.4 (2027-01-01)
+- troubleshoot.md: one bad item among many (extensions, add-ins, startup apps, services): half off, the rest on. Why: R-20270101-1.
+
 ## 0.1.3 (2026-12-22)
 - `--help` explains its four commands. A test fails when a command has no such line. Reason: `--help` is what an agent reads first, and it printed bare names there, so what a command does had to be guessed or read from the source.
 

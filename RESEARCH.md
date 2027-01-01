@@ -38,6 +38,13 @@ Testing:
 
 - Run every tech.py command live on the refresh PC and read the raw events behind each finding.
 
+### R-20270101-1 · 2027-01-01 · One bad item among many: half off, the rest on
+- Summary: simulated 4,000 lists of 8 to 120 items. With one bad item both ways of halving find it. With two that only fail together, "half off, everything else on" named a guilty one every time in the same number of tries; "half on, everything else off" named a guilty one in 12% of the lists and an innocent one in the rest. Microsoft's clean boot steps use the second way; VS Code's extension bisect uses the first and begins with everything off.
+- Track: subject
+- Sources: https://support.microsoft.com/en-us/topic/how-to-perform-a-clean-boot-in-windows-da2f9573-6eec-00ad-2f8a-a97a1807f3dd, https://code.visualstudio.com/blogs/2021/02/16/extension-bisect; the idea of halving from Andreas Zeller, Why Programs Fail, 2nd ed., ch. 13
+- Magnitude: 0.2
+- Applied: troubleshoot.md
+
 ### R-20261221-1 · 2026-12-21 · Four tech.py probes gave wrong answers when run live
 - Summary: A ping to an unused address on the home network printed "Destination host unreachable" and 0% loss, and the ladder believed it. The File History WMI namespace answers "Invalid namespace", so File History was never counted. The health query read levels 1 and 2 only, while disk 51 and 153 and corrected WHEA events are warnings. All 10 Windows Update event 20 entries of the week were Store apps (0x80073D02 in the ones read, app in use), reported as Windows Update failing.
 - Track: testing

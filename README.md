@@ -48,6 +48,8 @@ What each command reports:
 - `backup`: the copies it can see (File History, OneDrive, a system image, and each `--target` you name, which is counted as you declare it and not checked) against 3-2-1, verdict `3-2-1 met` or `gaps`. `--restore-test` copies one file from the backup into a new folder under your temp folder (left there for you to inspect) and compares SHA-256: `pass`, `differs` (the original changed since the backup) or `fail`.
 - `health`: the ten most frequent critical and error events of the last seven days, with plain meanings for the known ones, Defender's state and the next checks.
 
+The skill also walks through what the script cannot do: finding the one bad startup app or extension among many, a slow Mac, and getting the files off a failing drive.
+
 Exit codes: 0 when the command ran (findings do not change it), 1 when the command is not supported on this system, 2 when a restore test failed, and 2 from argparse for a bad argument.
 
 `net` and `health` need Windows. On other systems `disk` and `backup` run but see only free space on `/` and your declared targets.

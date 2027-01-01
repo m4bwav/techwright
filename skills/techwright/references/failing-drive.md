@@ -27,16 +27,17 @@ Keep `rescue.img` as it is. Work on a copy when there is room for one.
 - **Which files are spoiled?** Sectors that never read are zeros in the image: the file has its full size, opens or copies without an error, and is broken. In the rehearsal below that was true of 17 to 33 files in 300. Mark those places in a copy, then look for the mark:
 
   ```
+  cd /mnt/good; mkdir -p /mnt/x
   cp rescue.img work.img; cp rescue.map work.map; printf 'BAD-SECTOR ' > mark
   ddrescue --fill-mode=- mark work.img work.map
   losetup -rP --find --show work.img        # prints /dev/loopN; partitions are loopNp1, loopNp2 ...
-  mount -o ro /dev/loopNp2 /mnt/x
-  grep -rlaF 'BAD-SECTOR ' /mnt/x > /mnt/good/spoiled-files.txt
+  mount -o ro /dev/loopNp2 /mnt/x           # a Linux (ext4) partition refuses? -o ro,noload
+  grep -rlaF 'BAD-SECTOR ' /mnt/x > spoiled-files.txt 2> unreadable-files.txt
   ```
 
-  Then mount `rescue.img` the same way and copy everything out. Files on the list come from an older backup, or are kept with a warning.
-- **It does not mount:** the damage hit the file system itself. Repair a copy (`e2fsck` for Linux; for NTFS attach the copy on Windows and run `chkdsk` on it), never the drive. Still nothing: PhotoRec pulls files out without names.
+  `unreadable-files.txt` names the files whose entry itself is gone ("Input/output error"): they will be missing from the copy. Then mount `rescue.img` the same way and copy everything out. Files on either list come from an older backup, or are kept with a warning.
+- **It does not mount:** a drive that froze or was pulled out leaves an open journal, and ext4 then refuses a read-only mount of a sound image; `mount -o ro,noload` opens it. Only if that fails too, the damage hit the file system itself. Repair a copy (`e2fsck` for Linux; for NTFS attach the copy on Windows and run `chkdsk` on it), never the drive. Still nothing: PhotoRec pulls files out without names.
 - Open ten files of different kinds before anyone calls it done. Then retire the drive, and set up the backup that was missing ([backup.md](backup.md)).
 
 ## What was checked
-Options read in the manual of ddrescue 1.30 (https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html, 2027-01-01). Rehearsed the same day with its test mode on eight made-up ext4 images with about 40 bad places each and on one disk image with two partitions, never on a real failing drive. Interrupted runs went on where they stopped; the mark named every spoiled file and no other; one image did not mount, and a repaired copy did. NTFS, PhotoRec and a real drive were not tried: say so. To rehearse: `ddrescue -H errors.map good.img out.img out.map`, where the `-` blocks of `errors.map` count as read errors.
+Options read in the manual of ddrescue 1.30 (https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html, 2027-01-01). Rehearsed the same day with its test mode on eight made-up ext4 images with about 40 bad places each and on one disk image with two partitions, and with real read errors under the program (Linux device mapper) on two more ext4 and three NTFS images, never on a real failing drive. Interrupted runs went on where they stopped; the mark named every spoiled file and no other; on one NTFS image 4 of 300 files had lost their entry and only `unreadable-files.txt` had them; one image did not mount, and a repaired copy did. `chkdsk` on an image, PhotoRec and a real drive were not tried: say so. To rehearse: `ddrescue -H errors.map good.img out.img out.map`, where the `-` blocks of `errors.map` count as read errors.

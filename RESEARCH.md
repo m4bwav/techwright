@@ -38,6 +38,13 @@ Testing:
 
 - Run every tech.py command live on the refresh PC and read the raw events behind each finding.
 
+### R-20270101-2 · 2027-01-01 · Reading a drive that fails
+- Summary: the order (healthy areas first, edges, then retries, a map file kept, work on the image) from Bruce Nikkel, Practical Forensic Imaging, 2016, ch. 5 and 6, checked against the manual of ddrescue 1.30. The manual adds: never repair a file system on a drive with I/O errors, do not mount it, better not under Windows, every start may be the last. Rehearsed with `--test-mode` in Linux: eight ext4 images of 400 MB with 300 files and about 40 bad places. Seven mounted; 17 to 33 files were spoiled with their full size, a plain copy gave no error, and the fill mark named all of them and no other. The eighth did not mount until a copy was repaired. A disk image with two partitions worked through `losetup -rP`. Again with real read errors (a device-mapper `error` target under ddrescue, `-n`, then `-d -r3`): two ext4 and three NTFS images of 400 MB, 41 or 42 bad places each. The mark named all 13 to 20 spoiled files and no other; on one NTFS image 4 more files gave only an I/O error and were missing from the copy; ext4 with an open journal refused `-o ro` on a read-only loop device and opened with `ro,noload`. Not tried: a real drive, PhotoRec.
+- Track: subject
+- Sources: https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html, https://www.system-rescue.org/Detailed-packages-list/
+- Magnitude: 0.3
+- Applied: references/failing-drive.md, backup.md
+
 ### R-20270101-1 · 2027-01-01 · One bad item among many: half off, the rest on
 - Summary: simulated 4,000 lists of 8 to 120 items. With one bad item both ways of halving find it. With two that only fail together, "half off, everything else on" named a guilty one every time in the same number of tries; "half on, everything else off" named a guilty one in 12% of the lists and an innocent one in the rest. Microsoft's clean boot steps use the second way; VS Code's extension bisect uses the first and begins with everything off.
 - Track: subject

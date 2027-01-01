@@ -13,7 +13,7 @@ Three copies of the data, on two kinds of storage, one off-site (Backblaze, http
 ## Restore test
 A backup never restored is a hope. Pick one file the owner cares about, find it inside the backup, then:
 `tech.py backup --restore-test "<file in backup>" --original "<same file on PC>"`
-It copies to a new temp folder and compares SHA-256: `pass`, `differs` (changed since the backup, usually fine) or `fail`. Repeat after any backup change, and at least every few months.
+It copies to a new temp folder and compares SHA-256: `pass`, `differs` (changed since the backup, usually fine) or `fail`. Repeat after any backup change, and once a month with another file, picked at random. Over a few months cover what one file does not show: a file from the second copy too (the cloud or the off-site drive, not only the one on the desk), and an older version of a file that has changed since.
 
 ## Fixing gaps
-No off-site copy: add a cloud backup with versioning. One media type: add an external drive with File History. Drive with STOP findings: back up first, today.
+No off-site copy: add a cloud backup with versioning. One media type: add an external drive with File History. Drive with STOP findings: back up first, today ([failing-drive.md](failing-drive.md)).

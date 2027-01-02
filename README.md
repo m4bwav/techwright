@@ -6,6 +6,7 @@ Home tech support for computers, Wi-Fi and gadgets. An agent plugin with one ski
 
 - Symptom to likely cause, cheapest safe check first, and a clear "take it in" stop (swollen battery, burning smell, clicking drive with no backup).
 - Wi-Fi and internet: link, router, ISP or DNS, from one `tech.py net` ladder.
+- One site that is slow or will not load: `tech.py site example.com` says whether DNS, the line, the server or a missing part is at fault.
 - Router hardening from the CISA checklist.
 - Backups: a 3-2-1 table of what this PC really has, and a restore test that copies a file back and compares SHA-256.
 - Drive and system health: disk status, free space, critical events from the last week in plain words, Defender.
@@ -34,6 +35,7 @@ Ask in plain words: "my PC is slow", "Wi-Fi keeps dropping", "is it my router or
 
 ```
 python scripts/tech.py net
+python scripts/tech.py site example.com
 python scripts/tech.py disk
 python scripts/tech.py backup --target E:\Backup --restore-test E:\Backup\budget.txt --original C:\Users\me\budget.txt
 python scripts/tech.py health
@@ -52,7 +54,7 @@ The skill also walks through what the script cannot do: finding the one bad star
 
 Exit codes: 0 when the command ran (findings do not change it), 1 when the command is not supported on this system, 2 when a restore test failed, and 2 from argparse for a bad argument.
 
-`net` and `health` need Windows. On other systems `disk` and `backup` run but see only free space on `/` and your declared targets.
+`site` runs on any system. `net` and `health` need Windows. On other systems `disk` and `backup` run but see only free space on `/` and your declared targets.
 
 ## Docs
 

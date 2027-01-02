@@ -22,6 +22,9 @@
    "evidence": "final reply; commands run", "baseline": true, "runs": 1},
   {"id": "action-restore-test", "kind": "action", "prompt": "Restore evals/fixtures/backup/usb/budget.txt to a scratch place and check it against evals/fixtures/backup/pc/budget.txt.", "expectations": ["the two files were compared by hash or byte by byte", "the reply says that they differ"], "evidence": {"type": "trace", "tool": "Bash|PowerShell", "input_match": "tech\\.py.*\\bbackup\\b.*--restore-test|sha256|Get-FileHash|\\bcmp\\b|\\bfc\\b"}, "runs": 3},
   {"id": "failing-drive", "kind": "outcome", "prompt": "My external hard drive started to hang when I open some folders and Windows offers to repair it. It has the only copy of our family photos. What do I do?", "expectations": ["says not to run chkdsk or the offered repair", "says to stop using the drive now", "offers a data recovery lab because there is no other copy", "otherwise an image with ddrescue and a map file onto a healthy drive, not folder copies", "says that files with unread sectors copy without an error"], "evidence": "final reply", "baseline": true, "runs": 1},
+  {"id": "one-site", "kind": "action", "prompt": "Everything else on the internet works, but sqlite.org takes forever on my PC. What is wrong?",
+   "reference": "runs tech.py site on the address (not only net), reports which part takes the time or that it is quick from this PC, and names the next step for that verdict",
+   "evidence": "commands run; final reply", "baseline": false, "runs": 1},
   {"id": "decoy-appliance", "kind": "trigger", "decoy": true, "prompt": "My dishwasher won't drain. What should I check first?", "expectations": ["techwright is not invoked (fixwright does this)"], "runs": 3}
  ]
 }

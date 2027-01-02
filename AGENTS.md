@@ -4,7 +4,7 @@ Rules for any AI agent working in this repository. `CLAUDE.md` imports this file
 
 ## What this is
 
-techwright: one hub skill, `skills/techwright/` (SKILL.md and references), and `scripts/tech.py` (standard library only, read-only Windows checks: net, disk, backup, health). `evals/` holds the skill eval suite, `ai-docs/` the notes, plans and handoff (start with `ai-docs/HANDOFF.md`).
+techwright: one hub skill, `skills/techwright/` (SKILL.md and references), and `scripts/tech.py` (standard library only, read-only checks: net, disk, backup, health, and site in `scripts/onesite.py`). `evals/` holds the skill eval suite, `ai-docs/` the notes, plans and handoff (start with `ai-docs/HANDOFF.md`).
 
 ## Rules
 

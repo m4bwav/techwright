@@ -2,6 +2,7 @@
 """techwright tech.py: read-only home IT checks (Windows first).
 
   tech.py net  [--json]   Wi-Fi link, gateway, internet and DNS ladder -> verdict
+  tech.py site ADDRESS    one site is slow or will not load: DNS, line, server or a missing part
   tech.py disk [--json]   physical disk health, reliability counters, free space
   tech.py backup [--target D] [--restore-test F --original F]  3-2-1 table; restore test writes to temp only
   tech.py health [--json] 7-day critical events, Defender, next checks
@@ -199,6 +200,19 @@ def cmd_net(args):
                                       "receive rate (mbps)", "transmit rate (mbps)")}
     return {"verdict": verdict, "wifi": w, "gateways": gws, "gateway_ping": gw_ping,
             "internet_ping": inet_ping, "dns_ok": dns_ok, "advice": advice}
+
+
+def cmd_site(args):
+    import onesite
+    if not 0.5 <= args.timeout <= 120:
+        return {"error": "site: --timeout takes 0.5 to 120 seconds"}
+    try:
+        res = onesite.check(args.address, args.timeout, not args.no_parts)
+    except ValueError as e:
+        return {"error": "site: %s" % e}
+    if not args.json:
+        res.pop("numbers", None)
+    return res
 
 
 def cmd_disk(args):
@@ -458,18 +472,23 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="tech.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     about = {"net": "Wi-Fi link, gateway, internet and DNS, one after another, and where it breaks",
+             "site": "one site is slow or will not load: which part of the way takes the time, and whose it is",
              "disk": "physical disk health, reliability counters and free space",
              "backup": "the 3-2-1 table of your copies; a restore test into a temporary folder",
              "health": "critical events of seven days, Defender, and what to look at next"}
     subs = {n: sub.add_parser(n, help=text) for n, text in about.items()}
     for s in subs.values():
         s.add_argument("--json", action="store_true")
+    w = subs["site"]
+    w.add_argument("address", help="example.com, a full link, or a device such as http://192.168.1.20")
+    w.add_argument("--timeout", type=float, default=10.0, help="seconds to wait for an answer (default 10)")
+    w.add_argument("--no-parts", action="store_true", help="leave the other servers the page loads from alone")
     b = subs["backup"]
     b.add_argument("--target", action="append", help="a backup location you keep yourself (counted as a copy)")
     b.add_argument("--restore-test", metavar="FILE", help="a file inside the backup to restore to temp")
     b.add_argument("--original", metavar="FILE", help="the same file on this PC, to compare hashes")
     a = ap.parse_args(argv)
-    res = {"net": cmd_net, "disk": cmd_disk, "backup": cmd_backup, "health": cmd_health}[a.cmd](a)
+    res = {"net": cmd_net, "site": cmd_site, "disk": cmd_disk, "backup": cmd_backup, "health": cmd_health}[a.cmd](a)
     emit(res, a.json)
     if "error" in res:
         return 1

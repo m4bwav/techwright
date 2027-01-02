@@ -2,6 +2,10 @@
 
 Related: [SKILL.md](skills/techwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.2.0 (2027-01-02)
+- New command `tech.py site ADDRESS` for one site that is slow or will not load. It times name lookup, connection, server and download, tries the other servers the page needs, and names the part at fault. It also finds a hosts file entry, an old address the PC keeps, a certificate that does not pass and lost packets. Runs on Windows, Mac and Linux. Before, `net` said ok and the skill had no next step. Why: R-20270102-1.
+- network.md: a table from verdict to owner and next step.
+
 ## 0.1.5 (2027-01-01)
 - New failing-drive.md: when to stop and go to a lab, when an ordinary copy is fine, and how to take an image with ddrescue and find the files that are spoiled. Before, a STOP finding got "copy the data off first" and no more. Why: R-20270101-2.
 - backup.md: a restore test each month, also from the second copy and of an older version. Why: one file from one copy says nothing about the others (W. Curtis Preston, Backup and Recovery, 2007, ch. 2).

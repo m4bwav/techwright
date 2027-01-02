@@ -96,8 +96,13 @@ def outside_lookup(host, server=None, timeout=3.0):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(timeout)
             s.connect((server or OUTSIDE_DNS, 53))
-            s.send(pkt)
-            return read_dns(s.recv(4096), qid)
+            for last in (False, True):  # a lost packet gets one more try
+                s.send(pkt)
+                try:
+                    return read_dns(s.recv(4096), qid)
+                except (socket.timeout, TimeoutError):
+                    if last:
+                        return None
     except (OSError, ValueError, UnicodeError):
         return None
 
@@ -379,7 +384,8 @@ def check(url, timeout=10.0, parts=True):
                 return dict(res, verdict="your-line", findings=notes, advice=["Neither your DNS nor anything else answers: run `tech.py net`."])
             www = "" if host.startswith("www.") else "www." + host
             return dict(res, verdict="no-such-name", findings=notes, advice=["%s has an address, %s has none: use the first." % (www, host) if www and not lookup(www, port)[2] else
-                                                                             "No DNS server knows %s: check the spelling; otherwise the site is gone." % host])
+                                                                             "No DNS server knows %s: check the spelling; otherwise the site is gone." % host if fresh is not None else
+                                                                             "Your DNS has no address for %s and public DNS did not answer: check the spelling; if it is right, run this again, then `tech.py net`." % host])
         two = [x for x in addrs if x[0] == socket.AF_INET6][:2] + [x for x in addrs if x[0] == socket.AF_INET][:2]
         with ThreadPoolExecutor(4) as ex:
             tries = list(ex.map(lambda x: connect(x[0], x[1], port, min(timeout, 5)), two))
@@ -443,7 +449,8 @@ def check(url, timeout=10.0, parts=True):
         who = {"connect": "The first connection worked, the next did not", "tls": "The connection stands, the secure part fails", "server": "The server takes the connection and then gives no answer"}[r["where"]]
         return dict(res, verdict="server", findings=notes, advice=["%s (%s). On port %d that is the site's side, or this is no web server." % (who, r["error"], port)])
     path_s, lost, n = path_time(fam, addr, port, min(timeout, 5))
-    if lost:  # one or two of five can be chance: ask again before it counts
+    ctl = None if private(addr) else controls()
+    if lost or ctl and ctl[1]:  # one or two of five can be chance: ask again before it counts
         p2, l2, n2 = path_time(fam, addr, port, min(timeout, 5))
         path_s, lost, n = min((x for x in (path_s, p2) if x is not None), default=None), lost + l2, n + n2
     firsts = [r["first"]]
@@ -451,7 +458,6 @@ def check(url, timeout=10.0, parts=True):
         again = load(scheme, host, port, path, fam, addr, timeout, body=False)
         if "status" in again:
             firsts.append(again["first"])
-    ctl = None if private(addr) else controls()
     t = {"lookup": t_lookup, "path": path_s, "tls": r["tls"], "server": max(0.0, sorted(firsts)[len(firsts) // 2] - (path_s or 0)) + sum(waits),
          "download": max(0.0, r.get("download", 0) - rounds(r.get("bytes", 0)) * (path_s or 0))}
     verdict, advice = judge(t, ctl, r.get("bytes", 0))
@@ -464,9 +470,9 @@ def check(url, timeout=10.0, parts=True):
                     "download %s for %d KB%s" % (ms(r.get("download", 0)), (r.get("bytes", 0) + 999) // 1000, ", stopped there" if r.get("cut") else "")]
     if ctl:
         res["times"].append("for comparison: there and back to a well connected host %s" % ms(ctl[0]))
-    if lost:
+    if lost or ctl and ctl[1]:
         ours = ctl and ctl[1]
-        notes.append("%d of %d connections to the site%s needed a second try." % (lost, n, " and %d of %d to other hosts" % ctl[1:] if ours else ""))
+        notes.append("%s of %d connections to the site%s needed a second try." % (lost or "None", n, " and %d of %d to other hosts" % ctl[1:] if ours else ""))
         if lost + (ctl[1] if ours else 0) > 2:
             verdict, advice = "packet-loss", ["Packets get lost on your side, and every lost one costs a second or more: weak Wi-Fi, a bad cable or the line. Run `tech.py net`." if ours else
                                               "Packets get lost on the way to this site, and every lost one costs a second or more%s. Try again later, and once over mobile data." % ("; your line to other hosts is clean" if ctl else "")]

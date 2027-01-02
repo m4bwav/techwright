@@ -137,6 +137,14 @@ class WholeCheck(unittest.TestCase):
             self.assertEqual(r["verdict"], want)
             self.assertIn("of 10 connections", " ".join(r["findings"]))
 
+    def test_packets_lost_to_other_hosts_only(self):
+        for site, ctl, want in ((0, 2, "ok"), (1, 2, "packet-loss"), (0, 3, "packet-loss")):
+            with mock.patch.object(onesite, "path_time", side_effect=[(.01, 0, 5), (.01, site, 5)]), mock.patch.object(onesite, "private", return_value=False), \
+                    mock.patch.object(onesite, "controls", return_value=(.01, ctl, 6)):
+                r = self.check(self.serve())
+            self.assertEqual(r["verdict"], want)
+            self.assertIn("%s of 10 connections to the site and %d of 6 to other hosts" % (site or "None", ctl), " ".join(r["findings"]))
+
 
 class Notes(unittest.TestCase):
     """What the check says beside the verdict, with every connection and page load made up."""
@@ -312,6 +320,15 @@ class Verdicts(unittest.TestCase):
                 r = onesite.check(host)
             self.assertEqual(r["verdict"], want)
             self.assertEqual("www.shop.test has an address" in r["advice"][0], www is not err)
+            self.assertEqual("public DNS did not answer" in r["advice"][0], fresh is None and want == "no-such-name")
+
+    def test_a_lost_question_to_public_dns_is_asked_again(self):
+        sock = mock.MagicMock()
+        sock.__enter__.return_value = sock
+        for answers, want in (([socket.timeout(), b"x"], ["203.0.113.9"]), ([socket.timeout(), socket.timeout()], None)):
+            sock.recv.side_effect = answers
+            with mock.patch.object(onesite.socket, "socket", return_value=sock), mock.patch.object(onesite, "read_dns", return_value=["203.0.113.9"]):
+                self.assertEqual(onesite.outside_lookup("shop.test"), want)
 
 
 class Reading(unittest.TestCase):

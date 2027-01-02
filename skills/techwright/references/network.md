@@ -9,7 +9,8 @@ The ladder splits the fault: no gateway -> link (cable, Wi-Fi association); rout
 | Verdict | Whose it is | Next step |
 |---|---|---|
 | `dns` | the name server, or a blocker in it | other DNS servers on the router; a blocked name: allow it |
-| `way-to-site`, `your-line` | the way in between; the second when well connected hosts are far too | VPN off; `net` |
+| `way-to-site` | the way in between, often only the distance | VPN off; nothing at home mends it |
+| `your-line` | your Wi-Fi or line: well connected hosts are far too | `net` |
 | `packet-loss` | Wi-Fi, cable or line, or the way to this site; the advice says which | `net`, test over a cable |
 | `server`, `refused`, `no-answer`, `download` | the site | wait; try once over mobile data |
 | `hosts-file`, `old-address`, `no-such-name` | this PC, or the spelling | as printed |

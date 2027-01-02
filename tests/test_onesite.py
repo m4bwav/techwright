@@ -88,7 +88,24 @@ class WholeCheck(unittest.TestCase):
         r = self.check(self.serve(location="/end"))
         self.assertTrue(r["site"].endswith("/end"))
         self.assertIn("1 redirect ", r["findings"][0])
-        self.assertIn("circle", " ".join(self.check(self.serve(location="/"))["findings"]))
+        r = self.check(self.serve(location="/"))
+        self.assertEqual(r["verdict"], "server")
+        self.assertIn("circle", r["advice"][0])
+        r = self.check(self.serve(location="javascript:x"))
+        self.assertEqual(r["verdict"], "server")
+        self.assertIn("cannot be opened", r["advice"][0])
+
+    def test_a_page_that_ends_too_early(self):
+        for extra, want in ((40000, "download"), (0, "ok")):
+            def do_GET(h):
+                h.send_response(200)
+                h.send_header("Content-Type", "text/html")
+                h.send_header("Content-Length", str(9000 + extra))
+                h.end_headers()
+                h.wfile.write(b"x" * 9000)
+            r = self.check(self.serve(do_GET=do_GET))
+            self.assertEqual(r["verdict"], want)
+            self.assertEqual("9000 of 49000 bytes" in " ".join(r["findings"]), bool(extra))
 
     def test_a_closed_port_at_home(self):
         with socket.socket() as s:
@@ -101,9 +118,10 @@ class WholeCheck(unittest.TestCase):
     def test_servers_the_page_needs(self):
         port = self.serve(page=b'<script src="https://cdn.test/a.js"></script><img src=//ads.test/x.png>')
         ok, gone = (0.01, [(V4, "127.0.0.1")], None), (0.01, [], OSError("no"))
-        for ads, want in (((0.01, [(V4, "0.0.0.0")], None), "ok"), (gone, "parts-missing")):
+        # a name that public DNS still knows is held back here; one that nobody knows is dead for every visitor
+        for ads, out, want in (((0.01, [(V4, "0.0.0.0")], None), None, "ok"), (gone, ["203.0.113.9"], "parts-missing"), (gone, None, "parts-missing"), (gone, [], "ok")):
             look = {"cdn.test": (0.01, [(V4, "0.0.0.0")], None), "ads.test": ads}
-            with mock.patch.object(onesite, "lookup", side_effect=lambda h, p: look.get(h, ok)):
+            with mock.patch.object(onesite, "lookup", side_effect=lambda h, p: look.get(h, ok)), mock.patch.object(onesite, "outside_lookup", return_value=out):
                 r = self.check(port)
             self.assertEqual(r["verdict"], want)
             self.assertIn("ads.test", " ".join(r["findings"]))
@@ -125,7 +143,7 @@ class Notes(unittest.TestCase):
     V6 = socket.AF_INET6
     page = {"connect": .01, "tls": .01, "first": .05, "status": 200, "location": None, "type": "text/html", "download": .1, "bytes": 1000, "html": ""}
 
-    def check(self, addrs=None, tries=None, loads=None, entry=None, proxies=None, path=.02, **kw):
+    def check(self, addrs=None, tries=None, loads=None, entry=None, proxies=None, path=.02, url="https://shop.test/", **kw):
         addrs = addrs or [(V4, "203.0.113.1")]
         tries = tries or {}
         conn = lambda fam, a, port, timeout: (.01, None, tries[a]) if a in tries else (.01, mock.Mock(), "ok")
@@ -134,7 +152,7 @@ class Notes(unittest.TestCase):
                 mock.patch.object(onesite, "load", lambda *a, **k: dict(self.page, **next(seq, {}))), mock.patch.object(onesite, "hosts_entry", return_value=entry), \
                 mock.patch.object(onesite, "path_time", return_value=(path, 0, 5)), mock.patch.object(onesite, "controls", return_value=(.01, 0, 6)), \
                 mock.patch.object(onesite.urllib.request, "getproxies", return_value=proxies or {}), mock.patch.object(onesite.urllib.request, "proxy_bypass", return_value=False):
-            r = onesite.check("https://shop.test/")
+            r = onesite.check(url)
         return r, " ".join(r["findings"] + r["advice"])
 
     def test_addresses_that_do_not_answer(self):
@@ -157,14 +175,54 @@ class Notes(unittest.TestCase):
         self.assertIn("first try failed (no answer)", text)
 
     def test_certificate_hints(self):
-        for err, want in (("certificate has expired", "clock"), ("self-signed certificate", "antivirus")):
+        for err, want in (("certificate has expired", "clock"), ("self-signed certificate", "antivirus"), ("unable to get local issuer certificate", "opens it without a warning")):
             r, text = self.check(loads=[{"where": "certificate", "error": err}])
             self.assertEqual(r["verdict"], "certificate")
             self.assertIn(want, text)
 
     def test_the_middle_of_three_waits_counts(self):
         r, _ = self.check(loads=[{"first": 4.0}, {"first": .1}, {"first": .2}])
-        self.assertEqual((r["verdict"], r["numbers"]["seconds"]["server"]), ("ok", .18))
+        self.assertEqual(r["numbers"]["seconds"]["server"], .18)
+        self.assertEqual(r["verdict"], "server")  # the visitor waited those 4 seconds all the same
+        self.assertIn("The first answer took 4.0 s, the next 100 ms and 200 ms", r["advice"][0])
+        self.assertEqual(self.check(loads=[{"first": .9}, {"first": .1}, {"first": .2}])[0]["verdict"], "ok")
+
+    def test_a_slow_redirect_is_the_server(self):
+        r, _ = self.check(loads=[{"status": 302, "location": "/home", "first": 3.0}])
+        self.assertEqual(r["verdict"], "server")
+        self.assertIn("from https://shop.test/ to https://shop.test/home", r["advice"][0])
+
+    def test_a_blocker_for_the_site_itself(self):
+        for a in ("0.0.0.0", "127.0.0.1"):
+            r, text = self.check([(V4, a)], {a: "refused"})
+            self.assertEqual(r["verdict"], "dns")
+            self.assertIn("blocker", text)
+        self.assertFalse(onesite.sinkhole("127.0.0.1.example") or onesite.sinkhole("10.0.0.1"))
+
+    def test_plain_http_when_no_scheme_was_given(self):
+        def conn(fam, a, port, timeout):
+            return (.01, mock.Mock(), "ok") if port == 80 else (.01, None, "refused")
+        for given, want in (("shop.test", "http://shop.test/"), ("https://shop.test", None)):
+            with mock.patch.object(onesite, "lookup", return_value=(.01, [(V4, "203.0.113.1")], None)), mock.patch.object(onesite, "connect", conn), \
+                    mock.patch.object(onesite, "load", lambda *a, **k: dict(self.page)), mock.patch.object(onesite, "hosts_entry", return_value=None), \
+                    mock.patch.object(onesite, "path_time", return_value=(.02, 0, 5)), mock.patch.object(onesite, "controls", return_value=(.01, 0, 6)), \
+                    mock.patch.object(onesite, "outside_lookup", return_value=[]):
+                r = onesite.check(given)
+            self.assertEqual((r["verdict"], r["site"]), ("ok", want) if want else ("refused", "shop.test"))
+
+    def test_plain_http_when_the_secure_part_fails(self):
+        fail = {"where": "tls", "error": "handshake failure"}
+        self.assertEqual(self.check(loads=[fail, fail])[0]["verdict"], "server")  # https was asked for
+        r, text = self.check(loads=[fail, fail], url="shop.test")
+        self.assertEqual((r["verdict"], r["site"]), ("ok", "http://shop.test/"))
+        self.assertIn("plain http", text)
+
+    def test_one_lost_lookup_is_asked_again(self):
+        got = iter([(5.0, [], OSError("try again"))])
+        r, text = self.check(lookup=lambda h, p: next(got, (.01, [(V4, "203.0.113.1")], None)))
+        self.assertIn("first lookup of shop.test failed", text)
+        self.assertEqual(r["verdict"], "dns")
+        self.assertEqual(r["numbers"]["seconds"]["lookup"], 5.01)
 
     def test_trips_of_a_long_way_are_not_the_download(self):
         r, _ = self.check(loads=[{"download": 1.5, "bytes": 300000}], path=.4)
@@ -176,6 +234,17 @@ class Notes(unittest.TestCase):
         r, text = self.check(loads=[{"status": 301, "location": "https://www.shop.test/", "connect": .5, "tls": .5, "first": .5}])
         self.assertIn("1 redirect before the page (1.5 s lost)", text)
         self.assertEqual(r["site"], "https://www.shop.test/")
+
+    def test_other_servers_that_are_far_away(self):
+        html = '<script src="https://far.test/a.js"></script>'
+        for times, want in (((.7, .7), "parts-slow"), ((1.1, .05), "ok")):  # twice slow is the way, once is a lost packet
+            seq = iter(times)
+            with mock.patch.object(onesite, "connect", lambda *a: (next(seq), mock.Mock(), "ok")), mock.patch.object(onesite, "lookup", return_value=(.01, [(V4, "203.0.113.1")], None)):
+                part = onesite.check_part(("far.test", 443))
+            with mock.patch.object(onesite, "check_part", return_value=part):
+                r, text = self.check(loads=[{"html": html}])
+            self.assertEqual(r["verdict"], want)
+            self.assertEqual("far.test 700 ms" in text, want == "parts-slow")
 
     def test_slow_lookups_of_the_other_servers(self):
         html = "".join('<script src="https://p%d.test/a.js"></script>' % i for i in range(25))

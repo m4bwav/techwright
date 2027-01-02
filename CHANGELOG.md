@@ -4,6 +4,7 @@ Related: [SKILL.md](skills/techwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LE
 
 ## 0.2.0 (2027-01-02)
 - New command `tech.py site ADDRESS` for one site that is slow or will not load. It times name lookup, connection, server and download, tries the other servers the page needs, and names the part at fault. It also finds a hosts file entry, an old address the PC keeps, a certificate that does not pass and lost packets. Runs on Windows, Mac and Linux. Before, `net` said ok and the skill had no next step. Why: R-20270102-1.
+- An independent check before the release found wrong "ok" and wrong owners on cases the first tests lacked, all mended: a slow redirect, a redirect in a circle, a page that breaks off half way, a slow first answer, a name that a blocker sends to 0.0.0.0 (it was called an old address), one lost DNS packet, a site without https, and a page whose other servers are far away. Three of 14 healthy news and shop pages had been called `parts-missing` for an old address in the page that nobody knows any more; that is a remark now.
 - network.md: a table from verdict to owner and next step.
 
 ## 0.1.5 (2027-01-01)

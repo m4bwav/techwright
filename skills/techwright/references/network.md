@@ -8,13 +8,14 @@ The ladder splits the fault: no gateway -> link (cable, Wi-Fi association); rout
 
 | Verdict | Whose it is | Next step |
 |---|---|---|
-| `dns` | the name server | other DNS servers on the router |
+| `dns` | the name server, or a blocker in it | other DNS servers on the router; a blocked name: allow it |
 | `way-to-site`, `your-line` | the way in between; the second when well connected hosts are far too | VPN off; `net` |
 | `packet-loss` | Wi-Fi, cable or line, or the way to this site; the advice says which | `net`, test over a cable |
 | `server`, `refused`, `no-answer`, `download` | the site | wait; try once over mobile data |
 | `hosts-file`, `old-address`, `no-such-name` | this PC, or the spelling | as printed |
-| `certificate` | the site, the PC's clock, or something in between | never click it away on a site with a sign-in |
+| `certificate` | the site, the PC's clock, or something in between | never click it away on a site with a sign-in; no warning in the browser: nothing is wrong |
 | `parts-missing` | other servers the page loads from, named in the findings | clear old addresses, then suspect a blocker |
+| `parts-slow` | other servers the page loads from, far away | the site's choice; VPN off |
 | `ok` | the browser, its extensions, a VPN or antivirus | private window, other browser |
 
 It runs on Windows, Mac and Linux, sends the page request up to four times, and asks 1.1.1.1 about the name only when the PC's own DNS or the address fails. It sees one moment: trouble that comes and goes needs several runs, with one from a good hour to compare.

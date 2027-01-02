@@ -172,7 +172,7 @@ def controls(timeout=3.0):
 
 
 class _Parts(HTMLParser):
-    RELS = {"stylesheet", "preload", "modulepreload", "preconnect"}
+    RELS = {"stylesheet", "preload", "modulepreload"}  # not preconnect: many healthy pages keep one for a server long gone, and nothing waits for it
 
     def __init__(self):
         super().__init__()
@@ -211,14 +211,19 @@ def check_part(pair, timeout=4.0):
     host, port = pair
     sec, addrs, err = lookup(host, port)
     if err:
-        return host, sec, None, "name not found"
-    if all(a in ("0.0.0.0", "127.0.0.1", "::", "::1") for _, a in addrs):
+        return host, sec, None, "gone" if outside_lookup(host) == [] else "name not found"
+    if all(sinkhole(a) for _, a in addrs):
         return host, sec, None, "blocked"
     what = "silent"
     for fam, a in sorted(addrs, key=lambda x: x[0] != socket.AF_INET)[:2]:
         took, s, what = connect(fam, a, port, timeout)
         if s:
             s.close()
+            if took > SLOW["path"]:  # far away, or only a lost packet: the second try tells
+                again, s, _ = connect(fam, a, port, timeout)
+                if s:
+                    s.close()
+                    took = min(took, again)
             return host, sec, took, "ok"
     return host, sec, None, what
 
@@ -265,6 +270,8 @@ def load(scheme, host, port, path, fam, addr, timeout, body):
                 while size < MAX_BODY and time.perf_counter() - t < MAX_BODY_SECONDS:
                     chunk = resp.read1(65536)
                     if not chunk:
+                        if resp.length:  # fewer bytes than the server announced; read1 says nothing about it
+                            r["broke"] = "%d of %d bytes came" % (size, size + resp.length)
                         break
                     got.append(chunk)
                     size += len(chunk)
@@ -282,6 +289,11 @@ def private(addr):
     return bool(re.match(r"(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80)", addr))
 
 
+def sinkhole(addr):
+    """An address that leads nowhere on purpose: what a blocker answers."""
+    return bool(re.match(r"(0\.0\.0\.0|127\.[\d.]+|::1?)$", addr))
+
+
 def ms(sec):
     return "%.0f ms" % (sec * 1000) if sec < 1 else "%.1f s" % sec
 
@@ -292,6 +304,9 @@ def cannot_connect(host, port, addrs, tries, ctl, entry, timeout):
     if entry:
         return "hosts-file", ["The hosts file on this PC sends %s to %s, and nothing there answers (%s). Remove that line if nobody put it there on purpose "
                               "(blockers and some malware write it): %s" % (host, entry, words, hosts_file())]
+    if all(sinkhole(a) for _, a in addrs) and not re.match(r"(.*\.)?localhost$|[\d.]+$|.*:", host):
+        return "dns", ["Your DNS sends %s to %s, which leads nowhere: a blocker or parental filter on this PC, the router or at the provider holds the site back. "
+                       "Allow the name there if you want the site." % (host, addrs[0][1])]
     if all(private(a) for _, a in addrs):
         return "no-answer", ["%s is a device in your own network and does not take the connection on port %d (%s). Is it on, is this still its address, "
                              "and is that the right port?" % (host, port, words)]
@@ -339,7 +354,8 @@ def judge(t, ctl, size=0):
 def check(url, timeout=10.0, parts=True):
     scheme, host, port, path = split_url(url)
     res = {"verdict": None, "site": host}
-    notes, hops, t_lookup, first_url = [], [], 0.0, None
+    notes, hops, waits, t_lookup, first_url = [], [], [], 0.0, None
+    guessed = not re.match(r"\s*https?://", url, re.I) and scheme == "https" and port == 443
     proxies = urllib.request.getproxies()
     if proxies.get(scheme) and not urllib.request.proxy_bypass(host):
         notes.append("A proxy is set on this PC (%s). The browser goes through it, this check went past it." % re.sub(r"//[^/@]*@", "//", proxies[scheme]))
@@ -349,6 +365,11 @@ def check(url, timeout=10.0, parts=True):
         entry = hosts_entry(host)
         sec, addrs, err = lookup(host, port)
         t_lookup += sec
+        if err:
+            sec, addrs, err = lookup(host, port)  # one lost packet is enough to fail a lookup
+            t_lookup += sec
+            if not err:
+                notes.append("The first lookup of %s failed, the second went through." % host)
         if err:
             fresh = outside_lookup(host)
             if fresh:
@@ -366,6 +387,14 @@ def check(url, timeout=10.0, parts=True):
             if s:
                 s.close()
         good = [x for x, (_, s, _) in zip(two, tries) if s]
+        if not good and guessed and not hops:
+            guessed = False
+            _, s, _ = connect(two[0][0], two[0][1], 80, min(timeout, 5))
+            if s:
+                s.close()
+                notes.append("Nothing answers on the secure port 443, so this is the plain http address.")
+                scheme, port = "http", 80
+                continue
         if not good:
             ctl = controls()
             verdict, advice = cannot_connect(host, port, two, tries, ctl, entry, min(timeout, 5))
@@ -384,19 +413,30 @@ def check(url, timeout=10.0, parts=True):
             first, r = r, load(scheme, host, port, path, fam, addr, timeout, body=True)
             if "status" in r:
                 notes.append("The first try failed (%s), the second went through." % first["error"])
+        if r.get("where") == "tls" and guessed and not hops:
+            guessed = False
+            plain = load("http", host, 80, path, fam, addr, timeout, body=False)
+            if "status" in plain:
+                notes.append("The secure connection fails (%s), so this is the plain http address." % r["error"])
+                scheme, port = "http", 80
+                continue
         if r.get("status") in (301, 302, 303, 307, 308) and r.get("location") and len(hops) < 8:
             try:
                 scheme, host, port, path = split_url(urllib.parse.urljoin(here, r["location"]))
             except ValueError:
-                break
+                return dict(res, site=here, verdict="server", findings=notes, advice=["The site sends the browser on to an address that cannot be opened (%s). That is the site's fault." % r["location"][:100]])
             hops.append(r["connect"] + r["tls"] + r["first"])
+            waits.append(max(0.0, r["first"] - r["connect"]))
             continue
         break
     res["site"] = here
     if hops:
-        notes.append("%d redirect%s before the page (%s lost)%s" % (len(hops), "s" if len(hops) > 1 else "", ms(sum(hops)), ": the site sends the browser in a circle" if len(hops) >= 8 else ""))
+        notes.append("%d redirect%s before the page (%s lost)" % (len(hops), "s" if len(hops) > 1 else "", ms(sum(hops))))
+    if r.get("status") in (301, 302, 303, 307, 308) and r.get("location"):
+        return dict(res, verdict="server", findings=notes, advice=["The site sends the browser in a circle and never shows a page. Delete the cookies of this site and try again; if it stays, it is the site's fault."])
     if r.get("where") == "certificate":
         hint = ("Check the date and clock of this PC first; if they are right, the site let its certificate run out." if "expired" in r["error"] or "not yet valid" in r["error"] else
+                "The site may leave out a part of the chain that browsers fetch by themselves: if the browser opens it without a warning, the certificate is fine and this check cannot time the page. If it warns too, an antivirus, a company proxy or a Wi-Fi sign-in page may sit in between." if "local issuer" in r["error"] else
                 "An antivirus, a company proxy or a Wi-Fi sign-in page may sit in between; on the phone's mobile data you see whether the site itself is at fault.")
         return dict(res, verdict="certificate", findings=notes, advice=["The certificate does not pass: %s. %s Do not click the warning away on a site where you sign in." % (r["error"], hint)])
     if r.get("where") in ("connect", "tls", "server"):
@@ -412,11 +452,15 @@ def check(url, timeout=10.0, parts=True):
         if "status" in again:
             firsts.append(again["first"])
     ctl = None if private(addr) else controls()
-    t = {"lookup": t_lookup, "path": path_s, "tls": r["tls"], "server": max(0.0, sorted(firsts)[len(firsts) // 2] - (path_s or 0)),
+    t = {"lookup": t_lookup, "path": path_s, "tls": r["tls"], "server": max(0.0, sorted(firsts)[len(firsts) // 2] - (path_s or 0)) + sum(waits),
          "download": max(0.0, r.get("download", 0) - rounds(r.get("bytes", 0)) * (path_s or 0))}
     verdict, advice = judge(t, ctl, r.get("bytes", 0))
+    if verdict == "server" and sum(waits) > t["server"] / 2:
+        advice = ["The server takes %s to send the browser on from %s to %s: the site itself is slow there. The second address, opened directly, skips that." % (ms(sum(waits)), first_url, here)]
+    elif verdict == "ok" and firsts[0] - (path_s or 0) > SLOW["server"]:
+        verdict, advice = "server", ["The first answer took %s, the next %s: the server had to wake up or build the page, or was busy for a moment. Nothing to fix here; run this again after an hour, a slow first answer then is the same wait." % (ms(firsts[0]), " and ".join(ms(x) for x in firsts[1:]) or "none")]
     res["times"] = ["name lookup %s" % ms(t_lookup), "there and back %s" % (ms(path_s) if path_s is not None else "no answer"), "secure connection %s" % ms(r["tls"]),
-                    "server thinks %s (%s)" % (ms(t["server"]), ", ".join(ms(x) for x in firsts)),
+                    "server thinks %s (%s%s)" % (ms(t["server"]), ", ".join(ms(x) for x in firsts), "; %s before that for redirects" % ms(sum(waits)) if waits else ""),
                     "download %s for %d KB%s" % (ms(r.get("download", 0)), (r.get("bytes", 0) + 999) // 1000, ", stopped there" if r.get("cut") else "")]
     if ctl:
         res["times"].append("for comparison: there and back to a well connected host %s" % ms(ctl[0]))
@@ -432,6 +476,8 @@ def check(url, timeout=10.0, parts=True):
         notes.append("The server answered this check with %d, so the timing may be that of an error page%s." % (r["status"], "; many sites turn programs away like that" if r["status"] in (403, 429) else ""))
     if r.get("broke"):
         notes.append("The download broke off (%s)." % r["broke"])
+        if verdict in ("ok", "download"):
+            verdict, advice = "download", ["The page starts and then breaks off, so the browser shows half of it or keeps waiting. Try again, then once over mobile data: if it breaks there too, it is the site's fault."]
     checked = []
     if parts and r.get("html"):
         pairs = part_hosts(r["html"], here)
@@ -442,7 +488,10 @@ def check(url, timeout=10.0, parts=True):
         if len(pairs) > MAX_PARTS:
             notes.append("Only the first %d of %d other servers were tried." % (MAX_PARTS, len(pairs)))
         blocked = [c[0] for c in checked if c[3] == "blocked"]
-        bad = [c for c in checked if c[3] not in ("ok", "blocked")]
+        gone = [c[0] for c in checked if c[3] == "gone"]
+        if gone:
+            notes.append("No DNS server knows %s any more: the page still names it, for every visitor alike. That fails at once and holds nothing up." % ", ".join(gone))
+        bad = [c for c in checked if c[3] not in ("ok", "blocked", "gone")]
         if blocked:
             notes.append("Held back by a blocker in DNS or the hosts file, usually on purpose: %s" % ", ".join(blocked))
         if bad:
@@ -452,6 +501,10 @@ def check(url, timeout=10.0, parts=True):
         slow = [c for c in checked if c[1] > SLOW["lookup"]]
         if len(slow) >= 2 and verdict == "ok":
             verdict, advice = "dns", ["%d of %d other servers took over %s to look up: your DNS is slow. Try 1.1.1.1 or 9.9.9.9 on the router." % (len(slow), len(checked), ms(SLOW["lookup"]))]
+        far = [c for c in checked if c[2] and c[2] > SLOW["path"]]
+        if far and verdict == "ok":
+            verdict, advice = "parts-slow", ["The site itself is quick, but it loads from servers that are slow to reach: %s there and back, and each needs three trips or more before it delivers. That is the site's choice; "
+                                             "a VPN that is on can do this too." % ", ".join("%s %s" % (c[0], ms(c[2])) for c in far)]
     if verdict == "ok":
         advice = ["Everything is quick from this PC. If the browser is still slow there, the cause sits in the browser: try a private window (no extensions), then another browser; then look at VPN and antivirus."]
     res.update(verdict=verdict, findings=notes, advice=advice)
